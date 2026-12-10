@@ -3,13 +3,12 @@
 **Parent:** [System Architecture](../architecture.md) | **Port:** `3005` | **DB Schema:** `notifications` | **Broker:** RabbitMQ
 
 ## 1. Scope
-Provides asynchronous, **best-effort** multi-channel notification delivery (SMS, Email, Push) decoupled from primary synchronous APIs.
+Implements asynchronous simulated alerts, isolated from the customer request path.
 
 ## 2. Business & Functional Requirements
-- **Non-Blocking Queue Consumption:**
-  - Subscribes to RabbitMQ queues (`queue.sms.billing` and `queue.push.alerts`) populated by `identity-service`, `provisioning-service`, `billing-service`, and `payment-service`.
-  - Ensures high-volume monthly bill generation bursts never slow down login, provisioning, or card payments.
-- **Best-Effort Dispatch & Resilience:**
-  - Processes alerts with configurable throughput and logs delivery attempts (`DELIVERED_SIMULATED` / `FAILED`) in PostgreSQL.
-- **Notification Feed API (`GET /api/v1/notifications`):**
-  - Allows the Web Portal (and mobile apps) to display recent alerts (OTP messages, roaming confirmations, bill due notices, payment receipts) for verification during demos.
+- **Queues:** Consume durable `sricare.otp` and `sricare.alerts` queues bound to topic exchange `sricare.events`. Separate channels/prefetch prevent an alert backlog from occupying the OTP worker.
+- **Publication:** Domain services store events in their own outboxes; background publishers use broker confirmations. Redelivery is possible and delivery records deduplicate by event ID.
+- **Delivery:** SMS/email/push are simulated channel labels. Ordinary alerts are stored as DELIVERED_SIMULATED. Failed processing is retried up to three attempts, then sent to `sricare.dead` for inspection. Delivery is best effort; throughput and availability are not guaranteed.
+- **Feed:** `GET /api/v1/notifications` requires authentication and returns only the customer's non-OTP messages.
+- **Demo handset:** `GET /api/v1/notifications/demo-inbox?msisdn=...` exposes temporary synthetic OTP messages only in local DEMO_MODE. This endpoint simulates possession of a handset and must never be enabled for real subscribers.
+- **Data:** PostgreSQL user `notification-service` accesses only `notifications`. Redis stores the temporary simulated handset inbox.

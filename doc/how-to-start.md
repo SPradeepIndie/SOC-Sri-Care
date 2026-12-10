@@ -7,7 +7,8 @@
 ## 1. Prerequisites
 - **Docker** (Engine 24+ on Ubuntu, or Docker Desktop on Windows 10/11)
 - **Docker Compose v2** (`docker compose version`)
-- Free local ports: `5173`, `8080`, `3001`–`3005`, `4001`–`4002`, `5432`, `5672`, `15672`, `6379`
+- Free loopback ports: `5173`, `8080`, `15672`. Other ports are internal to Docker.
+- Node.js 20 or later is needed only to run the acceptance test directly on the host.
 
 ---
 
@@ -54,15 +55,24 @@ docker compose down
 
 Once started, verify the system using these endpoints:
 
-| Component | URL | Purpose |
+| Component | URL / access | Purpose |
 | :--- | :--- | :--- |
-| **Web Portal (UI)** | `http://localhost:5173` | Customer Care React SPA |
-| **API Gateway** | `http://localhost:8080/health` | Unified REST entry point |
-| **RabbitMQ Management** | `http://localhost:15672` | Queue inspection (`guest` / `guest`) |
-| **Identity Service** | `http://localhost:3001/health` | Registration, OTP, Login |
-| **Provisioning Service** | `http://localhost:3002/health` | VAS Activation / Deactivation |
-| **Billing Service** | `http://localhost:3003/health` | Invoices & Billing History |
-| **Payment Service** | `http://localhost:3004/health` | Card Payments & Webhooks |
-| **Notification Service** | `http://localhost:3005/health` | Async RabbitMQ Consumer |
-| **Mock Provisioning** | `http://localhost:4001/health` | Simulated Vendor HLR/HSS API |
-| **Mock Payment Gateway** | `http://localhost:4002/health` | Simulated Bank Card API |
+| **Web Portal (UI)** | `http://localhost:5173` | Customer self-care and simulated handset |
+| **API Gateway** | `http://localhost:8080/health` | HTTP entry point |
+| **RabbitMQ Management** | `http://localhost:15672` | Queue inspection; credentials from .env |
+| **Domain services** | Internal ports 3001–3005 | Access through the gateway |
+| **External mocks** | Internal ports 4001–4002 | Called by their owning services |
+| **Data stores** | Internal PostgreSQL, Redis and AMQP ports | No host ports published |
+
+1. Register `0770000001` with account reference `STL-1001` and your chosen password (minimum ten characters).
+2. Check the simulated SMS handset, enter its six-digit code, then log in. A second demo customer is `0770000002` / `STL-1002`.
+3. Activate/deactivate roaming and refresh to inspect persisted state.
+4. View the current invoice. Select a simulated decline first; refresh until FAILED appears. Then select approval and refresh until the bill is PAID.
+5. Inspect receipt and service-change notifications. Test password recovery/change; old access tokens become invalid.
+6. Run `node --test tests/acceptance.test.js` from the project root. It uses only the dedicated `0770000003` acceptance customer. On later runs the already-paid invoice is checked rather than charged again.
+
+`DEMO_MODE=true` exposes an unauthenticated synthetic handset inbox. It is for this local demonstration only. Disabling it removes the inbox; real OTP delivery requires a provider adapter.
+
+Database initialization runs only on the first use of a new volume. Do not remove volumes to apply SQL changes; review a migration instead. The same rule applies to password rotation. The startup scripts are retained; direct Compose commands are sufficient.
+
+A service health endpoint checks its database and Redis connection; inspect broker queues and workflow results separately. A healthy HTTP response alone does not prove complete integration.

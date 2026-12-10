@@ -16,26 +16,29 @@ Docker Compose provides built-in DNS resolution on `sri-care-net`. Every microse
 - All core services → `postgres:5432`, `rabbitmq:5672`, `redis:6379`
 
 ### 1.2 Startup Ordering & Healthchecks
-`docker-compose.yml` uses `depends_on` with `condition: service_healthy` so application containers wait until **PostgreSQL**, **RabbitMQ**, and **Redis** pass their readiness probes before booting.
+Compose waits for PostgreSQL and RabbitMQ readiness before starting dependent services; Identity also waits for Redis. Services expose health endpoints and reconnecting Redis clients. Outbox and payment workers retry transient failures. Only loopback ports 5173, 8080 and 15672 are published. PostgreSQL, Redis, RabbitMQ data and mock decisions use named volumes.
 
 ### 1.3 Data Isolation in PostgreSQL
-To preserve microservice **database-per-service** boundaries without running five separate database servers on a student laptop, a single PostgreSQL container runs [`infra/postgres/init.sql`](../infra/postgres/init.sql) at startup to create isolated schemas:
-- `identity` (Identity Service)
-- `provisioning` (Provisioning Service)
-- `billing` (Billing Service)
-- `payments` (Payment Service)
-- `notifications` (Notification Service)
+One PostgreSQL database contains five schemas, with distinct login roles:
 
-Each service only reads and writes within its own schema, making future physical database splitting trivial.
+| Login role | Schema | Permissions |
+| :--- | :--- | :--- |
+| identity-service | identity | CONNECT, schema USAGE, own-table SELECT/INSERT/UPDATE/DELETE, sequence USAGE/SELECT |
+| provisioning-service | provisioning | Same permissions on provisioning only |
+| billing-service | billing | Same permissions on billing only |
+| payment-service | payments | Same permissions on payments only |
+| notification-service | notifications | Same permissions on notifications only |
+
+The bootstrap administrator owns schemas/tables. Service roles cannot create schemas, databases or roles, and receive no access to another service's schema. Search paths are set explicitly; isolation does not rely on a URL query parameter. Cross-service operations use APIs. Passwords are separately configurable in .env; local example values are not production secrets.
+
+init.sql runs only when PostgreSQL initializes an empty volume. Changes to initialization SQL do not migrate an existing database. Preserve existing volumes and prepare a reviewed migration when necessary. Changing .env passwords alone does not rotate an existing PostgreSQL role.
 
 ---
 
 ## 2. Why Docker Compose Instead of Kubernetes (K8s)?
 
-While our conceptual production architecture targets a Kubernetes cluster for Sri Tel Ltd (STL), **Docker Compose** was intentionally selected for this prototype and team development workflow for five practical engineering reasons:
-
-1. **Zero Control-Plane Overhead on Developer Machines:** Running Kubernetes locally (e.g., Minikube, Kind, or k3s) consumes 2–4 GB of RAM just for the control plane (`kube-apiserver`, `etcd`, `kubelet`, `coredns`). Docker Compose runs all 12 Sri-Care containers directly on the host Docker engine, keeping memory usage lean on 8 GB–16 GB student laptops.
-2. **One-Command Reproducibility for Team & Evaluators:** Group members on Ubuntu and Windows (Docker Desktop) can boot the entire distributed system—including Postgres, RabbitMQ Management UI, mocks, gateway, and React UI—with a single `docker compose up --build` command, without installing `kubectl`, `helm`, or ingress controllers.
-3. **Deterministic Local Networking & Debugging:** Docker Compose's bridge DNS and direct host port mappings (`8080`, `5173`, `15672`) simplify live screencast demos, `curl`/Postman testing, and log inspection (`docker compose logs -f`).
-4. **No Premature Complexity:** For a 2–3 person, 6-week academic prototype, writing Kubernetes Deployments, Services, ConfigMaps, Secrets, and Ingress manifests adds boilerplate without improving functional validation of the REST/AMQP/Webhook patterns.
-5. **K8s-Ready Portability:** Every microservice already has its own stateless `Dockerfile`, `/health` endpoint, and 12-factor environment configuration (`.env`), meaning the exact same container images can be promoted to Kubernetes manifests or Helm charts in production without changing application code.
+1. **Local scope:** Compose runs the twelve containers needed for this student prototype with a single configuration.
+2. **Repeatable startup:** Docker images package dependencies and service-name discovery provides internal addresses.
+3. **Inspection:** The gateway, portal and broker management UI are reachable on localhost; other components remain internal.
+4. **Persistence:** Separate named volumes retain database records, Redis state, broker messages and mock transaction decisions.
+5. **Limits:** One host is a shared failure point. Kubernetes deployment, multiple instances, TLS, secret management, backups and measured capacity would require further work. The mock JSON stores and local gateway limiter are intended for one instance.

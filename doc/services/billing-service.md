@@ -6,11 +6,9 @@
 Owns subscriber billing records, current and past monthly invoices, disconnection risk flags, and triggers high-volume monthly bill notification batches.
 
 ## 2. Business & Functional Requirements
-- **View Current Bill (`GET /api/v1/bills/current`):**
-  - Returns the subscriber's latest unpaid or active monthly invoice with itemized usage charges and due date.
-- **View Past Bills (`GET /api/v1/bills/history`):**
-  - Returns historical monthly statements and payment statuses (`PAID`, `UNPAID`, `OVERDUE`).
-- **Invoice Settlement Hook (`POST /internal/bills/:invoiceNumber/mark-paid`):**
-  - Internal endpoint called by `payment-service` after verified payment webhook confirmation; updates invoice status to `PAID` and clears pending disconnection flags.
-- **Monthly Alert Batch Trigger (`POST /api/v1/bills/generate-batch`):**
-  - Publishes high-volume bill & overdue disconnection alerts to RabbitMQ (`queue.sms.billing`, `queue.push.alerts`) for non-blocking, best-effort delivery.
+- **Current/history:** `GET /api/v1/bills/current` returns the latest invoice; `GET /api/v1/bills/history` lists the authenticated customer's seeded invoices, amount, due date and status. Detailed call/data usage rating is outside the prototype.
+- **Internal lookup:** `GET /internal/bills/:invoice` provides the authoritative amount and owner to Payment, protected with an internal API key.
+- **Settlement:** `POST /internal/bills/:invoice/mark-paid` locks the invoice, verifies customer and amount, records the payment ID, clears the risk flag, and writes the receipt event in one transaction. Repeated settlement by the same payment is safe; a different payment conflicts.
+- **Batch alerts:** `POST /api/v1/bills/generate-batch` requires both a valid JWT and internal API key and is intended for internal administration. It writes due/disconnection-warning events for unpaid invoices; the public gateway strips internal credentials.
+- **Scope:** Seeded invoices support the demonstration. There is no automated monthly rating engine or physical network disconnection scheduler.
+- **Data:** PostgreSQL user `billing-service` accesses only `billing`.

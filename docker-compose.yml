@@ -1,3 +1,19 @@
+# One database, five schemas and five LOGIN roles:
+# identity-service -> identity; provisioning-service -> provisioning;
+# billing-service -> billing; payment-service -> payments;
+# notification-service -> notifications.
+# Each role: CONNECT to database, USAGE on own schema, SELECT/INSERT/UPDATE/DELETE
+# on own tables, USAGE/SELECT on own sequences. No schema CREATE, no other
+# service's tables, no superuser/role/database creation. Bootstrap admin owns DDL.
+# init.sql runs ONLY on a fresh volume. Never remove an existing volume to migrate.
+x-service-environment: &service-environment
+  PGHOST: postgres
+  PGDATABASE: ${POSTGRES_DB:-sricare_db}
+  REDIS_URL: redis://redis:6379
+  RABBITMQ_URL: amqp://${RABBITMQ_USER:-sricare}:${RABBITMQ_PASS:-local_broker_pass}@rabbitmq:5672
+  JWT_SECRET: ${JWT_SECRET:-dev_sricare_jwt_secret_change_in_prod}
+  INTERNAL_API_KEY: ${INTERNAL_API_KEY:-local_internal_key}
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -6,8 +22,11 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-sricare}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sricare_dev_pass}
       POSTGRES_DB: ${POSTGRES_DB:-sricare_db}
-    ports:
-      - "5432:5432"
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-local_identity_pass}
+      PROVISIONING_DB_PASSWORD: ${PROVISIONING_DB_PASSWORD:-local_provisioning_pass}
+      BILLING_DB_PASSWORD: ${BILLING_DB_PASSWORD:-local_billing_pass}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-local_payment_pass}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-local_notification_pass}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -22,9 +41,13 @@ services:
   rabbitmq:
     image: rabbitmq:3-management-alpine
     container_name: sricare-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-sricare}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-local_broker_pass}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      - "127.0.0.1:15672:15672"
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
@@ -36,8 +59,9 @@ services:
   redis:
     image: redis:7-alpine
     container_name: sricare-redis
-    ports:
-      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -49,24 +73,24 @@ services:
   mock-provisioning:
     build: ./mocks/mock-provisioning
     container_name: sricare-mock-provisioning
+    volumes:
+      - provisioning_mock_data:/data
     environment:
       PORT: 4001
       PROV_API_KEY: ${PROV_API_KEY:-sec_prov_live_88301}
-    ports:
-      - "4001:4001"
     networks:
       - sri-care-net
 
   mock-payment-gateway:
     build: ./mocks/mock-payment-gateway
     container_name: sricare-mock-payment-gateway
+    volumes:
+      - payment_mock_data:/data
     environment:
       PORT: 4002
       BANK_API_KEY: ${BANK_API_KEY:-sec_bank_live_key}
       WEBHOOK_HMAC_SECRET: ${WEBHOOK_HMAC_SECRET:-stl_webhook_hmac_secret_2026}
       PAYMENT_WEBHOOK_URL: http://payment-service:3004/api/v1/payments/webhook
-    ports:
-      - "4002:4002"
     networks:
       - sri-care-net
 
@@ -74,13 +98,12 @@ services:
     build: ./services/identity-service
     container_name: sricare-identity
     environment:
+      <<: *service-environment
       PORT: 3001
-      DATABASE_URL: postgres://${POSTGRES_USER:-sricare}:${POSTGRES_PASSWORD:-sricare_dev_pass}@postgres:5432/${POSTGRES_DB:-sricare_db}?schema=identity
+      PGUSER: identity-service
+      PGPASSWORD: ${IDENTITY_DB_PASSWORD:-local_identity_pass}
       REDIS_URL: redis://redis:6379
-      RABBITMQ_URL: amqp://rabbitmq:5672
       JWT_SECRET: ${JWT_SECRET:-dev_sricare_jwt_secret_change_in_prod}
-    ports:
-      - "3001:3001"
     depends_on:
       postgres:
         condition: service_healthy
@@ -95,13 +118,12 @@ services:
     build: ./services/provisioning-service
     container_name: sricare-provisioning
     environment:
+      <<: *service-environment
       PORT: 3002
-      DATABASE_URL: postgres://${POSTGRES_USER:-sricare}:${POSTGRES_PASSWORD:-sricare_dev_pass}@postgres:5432/${POSTGRES_DB:-sricare_db}?schema=provisioning
-      RABBITMQ_URL: amqp://rabbitmq:5672
+      PGUSER: provisioning-service
+      PGPASSWORD: ${PROVISIONING_DB_PASSWORD:-local_provisioning_pass}
       MOCK_PROV_URL: http://mock-provisioning:4001
       PROV_API_KEY: ${PROV_API_KEY:-sec_prov_live_88301}
-    ports:
-      - "3002:3002"
     depends_on:
       postgres:
         condition: service_healthy
@@ -116,11 +138,10 @@ services:
     build: ./services/billing-service
     container_name: sricare-billing
     environment:
+      <<: *service-environment
       PORT: 3003
-      DATABASE_URL: postgres://${POSTGRES_USER:-sricare}:${POSTGRES_PASSWORD:-sricare_dev_pass}@postgres:5432/${POSTGRES_DB:-sricare_db}?schema=billing
-      RABBITMQ_URL: amqp://rabbitmq:5672
-    ports:
-      - "3003:3003"
+      PGUSER: billing-service
+      PGPASSWORD: ${BILLING_DB_PASSWORD:-local_billing_pass}
     depends_on:
       postgres:
         condition: service_healthy
@@ -133,15 +154,14 @@ services:
     build: ./services/payment-service
     container_name: sricare-payment
     environment:
+      <<: *service-environment
       PORT: 3004
-      DATABASE_URL: postgres://${POSTGRES_USER:-sricare}:${POSTGRES_PASSWORD:-sricare_dev_pass}@postgres:5432/${POSTGRES_DB:-sricare_db}?schema=payments
-      RABBITMQ_URL: amqp://rabbitmq:5672
+      PGUSER: payment-service
+      PGPASSWORD: ${PAYMENT_DB_PASSWORD:-local_payment_pass}
       MOCK_BANK_URL: http://mock-payment-gateway:4002
       BILLING_SERVICE_URL: http://billing-service:3003
       BANK_API_KEY: ${BANK_API_KEY:-sec_bank_live_key}
       WEBHOOK_HMAC_SECRET: ${WEBHOOK_HMAC_SECRET:-stl_webhook_hmac_secret_2026}
-    ports:
-      - "3004:3004"
     depends_on:
       postgres:
         condition: service_healthy
@@ -158,11 +178,11 @@ services:
     build: ./services/notification-service
     container_name: sricare-notification
     environment:
+      <<: *service-environment
+      DEMO_MODE: ${DEMO_MODE:-true}
       PORT: 3005
-      DATABASE_URL: postgres://${POSTGRES_USER:-sricare}:${POSTGRES_PASSWORD:-sricare_dev_pass}@postgres:5432/${POSTGRES_DB:-sricare_db}?schema=notifications
-      RABBITMQ_URL: amqp://rabbitmq:5672
-    ports:
-      - "3005:3005"
+      PGUSER: notification-service
+      PGPASSWORD: ${NOTIFICATION_DB_PASSWORD:-local_notification_pass}
     depends_on:
       postgres:
         condition: service_healthy
@@ -175,6 +195,8 @@ services:
     build: ./api-gateway
     container_name: sricare-api-gateway
     environment:
+      DEMO_MODE: ${DEMO_MODE:-true}
+      WEB_ORIGIN: http://localhost:5173
       PORT: 8080
       JWT_SECRET: ${JWT_SECRET:-dev_sricare_jwt_secret_change_in_prod}
       IDENTITY_URL: http://identity-service:3001
@@ -183,7 +205,7 @@ services:
       PAYMENT_URL: http://payment-service:3004
       NOTIFICATION_URL: http://notification-service:3005
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       - identity-service
       - provisioning-service
@@ -199,7 +221,7 @@ services:
     environment:
       VITE_API_BASE_URL: http://localhost:8080
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
     depends_on:
       - api-gateway
     networks:
@@ -207,6 +229,10 @@ services:
 
 volumes:
   postgres_data:
+  rabbitmq_data:
+  redis_data:
+  provisioning_mock_data:
+  payment_mock_data:
 
 networks:
   sri-care-net:
