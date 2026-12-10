@@ -5,7 +5,7 @@
 ---
 
 ## 1. Overview
-**Sri-Care** is an omni-channel, service-oriented customer self-care platform for **Sri Tel Ltd (STL)**. It enables mobile subscribers to register without manual staff intervention, activate/deactivate Value Added Services (VAS), view and pay monthly bills online, receive high-volume notifications reliably, and access customer support—via a single shared RESTful API consumed by both the **Web Portal** and **iOS/Android mobile apps**.
+**Sri-Care** is an omni-channel, service-oriented customer self-care platform for **Sri Tel Ltd (STL)**. The implementation provides a React web portal and shared REST APIs for subscriber accounts, service activation, invoices, simulated payments and queued alerts. Native mobile clients and live chat remain future clients of the architecture. Local operation uses HTTP; HTTPS/WSS in the diagram describe a deployment requirement.
 
 ---
 
@@ -33,7 +33,7 @@
        |       +-----+             |          |            | (AMQP Pub/Sub)
        v       |                   v          v            |
   [PostgreSQL] |             [PostgreSQL]  [RabbitMQ Broker]
-  [Redis OTP ] |                           (queue.sms.billing / push.alerts)
+  [Redis OTP ] |                           (sricare.otp / sricare.alerts)
                |                              |
                v                              v
 +-------------------------------------------------------------------------+
@@ -62,31 +62,34 @@
 ## 4. End-to-End Business Integration Flows
 
 ### 4.1 Zero-Touch Self-Service Onboarding & Authentication
-1. Subscriber submits mobile number (`msisdn`), NIC/account reference, and password to `POST /api/v1/auth/register`.
-2. **API Gateway** routes the public request to **Identity Service** (`:3001`).
-3. **Identity Service** verifies the subscriber record in PostgreSQL, generates a 6-digit OTP stored in **Redis** with a 5-minute TTL, and publishes an `OTP_REQUESTED` event to **RabbitMQ**.
-4. **Notification Service** (`:3005`) consumes the event and dispatches the SMS OTP (logged in prototype).
-5. Subscriber verifies OTP via `POST /api/v1/auth/verify-otp` and logs in via `POST /api/v1/auth/login` to receive a signed **JWT**. Password recovery uses the same automated OTP flow (`POST /api/v1/auth/forgot-password`).
+1. Register with an existing synthetic mobile number, account reference and password.
+2. Identity stores a scrypt hash, creates a five-minute OTP challenge in Redis and records an OTP outbox event.
+3. A background publisher sends the event to RabbitMQ's dedicated OTP queue. Notification simulates SMS delivery to a temporary handset inbox.
+4. Successful single-use OTP verification activates the account. Login returns a 30-minute JWT; every domain service verifies the token, session version and customer scope.
+5. Recovery uses a separate-purpose OTP. Password changes/reset invalidate old tokens. The public demo handset endpoint is restricted to local DEMO_MODE and synthetic subscribers.
 
 ### 4.2 Telco VAS Provisioning (Idempotent REST Orchestration)
-1. Authenticated subscriber toggles a service (e.g., `SRV_ROAMING_GLOBAL`) in the Web Portal (`POST /api/v1/services/toggle`).
-2. **API Gateway** validates the JWT and forwards `X-User-Id` and `X-MSISDN` to **Provisioning Service** (`:3002`).
-3. **Provisioning Service** attaches an `X-Idempotency-Key` and `X-API-Key`, then calls **Mock Vendor Provisioning** (`:4001`) at `POST /api/v1/provisioning/service-activation` (or `/service-deactivation`).
-4. Upon `COMMITTED_TO_HLR_HSS` confirmation, **Provisioning Service** updates PostgreSQL and publishes a `SERVICE_PROVISIONED` event to **RabbitMQ** so the subscriber receives an instant confirmation alert.
+1. The client submits service code, action and a stable Idempotency-Key.
+2. Gateway forwards the JWT; Provisioning determines the customer from the verified token.
+3. Provisioning calls the vendor mock with API-key authentication and the same subscriber-scoped operation key.
+4. Confirmed service state, operation result and notification outbox record are committed together. Replays return the prior result; changed input under the same key conflicts.
 
 ### 4.3 Bill Viewing & Card Payment with Async Webhook
-1. Subscriber views current and historical bills via `GET /api/v1/bills/current` and `GET /api/v1/bills/history` (**Billing Service** `:3003`).
-2. Subscriber submits a tokenized card payment via `POST /api/v1/payments/pay` (**Payment Service** `:3004`).
-3. **Payment Service** stores only masked card metadata (`cardLast4`, `cardBrand`) and calls **Mock Bank Payment Gateway** (`:4002`) at `POST /api/v1/payments/charge`.
-4. To remain resilient if the user's browser disconnects mid-payment, the Bank Gateway asynchronously posts a signed callback (`X-STL-Signature: sha256=...`) to `POST /api/v1/payments/webhook`.
-5. **Payment Service** verifies the HMAC-SHA256 signature, notifies **Billing Service** (`POST /internal/bills/:invoice/mark-paid`) to clear the invoice (and cancel any scheduled disconnection), and publishes `PAYMENT_CONFIRMED` to **RabbitMQ**.
+1. Billing returns only the logged-in customer's invoices.
+2. Payment verifies invoice ownership and gets its amount from Billing. The client selects demo-success or demo-decline instead of entering card details.
+3. A durable PROCESSING record is created before the background worker contacts the bank mock. A stable payment ID prevents repeated charging.
+4. The mock persists its decision and retries an HMAC-signed callback until acknowledged. Payment validates the signature and matching amount, currency and invoice.
+5. Captured payments are reconciled with Billing until settlement succeeds. Billing updates the invoice and records the receipt event atomically; duplicate settlement is safe. This is eventual consistency, with no cross-service database writes.
 
 ### 4.4 High-Volume "Best-Effort" Monthly Billing Alerts
-During monthly pre-paid/post-paid bill generation, tens of thousands of alerts are generated simultaneously:
-1. **Billing Service** enqueues alert payloads into **RabbitMQ** (`queue.sms.billing`, `queue.push.alerts`) and immediately returns HTTP responses to clients—zero blocking on slow SMS/email gateways.
-2. **Notification Service** (`:3005`) consumes queued messages at a controlled pace with **best-effort** delivery and dead-letter handling so primary services (payments, provisioning, login) remain 100% responsive.
+1. An internal, authenticated batch endpoint writes due/disconnection-warning events for unpaid invoices.
+2. Outbox publishers deliver to durable RabbitMQ queues with publisher confirmation. Customers do not wait for the simulated notification provider.
+3. Separate OTP and alert consumers use bounded prefetch, acknowledge completed records, deduplicate by event ID, and send repeatedly failed messages to sricare.dead after three attempts.
+4. This decouples delivery from core requests. No measured peak throughput or availability guarantee is claimed. SMS/email/push provider delivery is simulated, and automatic monthly rating/disconnection is not implemented.
 
 ### 4.5 Live Chat Module (Architectural Design)
-Per the assignment specification, live chat implementation is optional while its architecture is formally defined:
-- **API Gateway** proxies persistent WebSocket (`WSS`) upgrades authenticated via JWT.
-- **Chat Service** instances subscribe to a **Redis Pub/Sub** backplane, allowing stateless horizontal scaling across multiple containers while maintaining long-lived customer–agent conversations.
+Chat implementation is optional under the assignment and remains proposed:
+- Authenticate a persistent WebSocket connection and authorise each customer-agent conversation.
+- A future Chat Service routes messages; Redis Pub/Sub relays live messages between instances.
+- Store conversation history separately so reconnecting clients can recover messages. Redis Pub/Sub alone does not retain missed messages.
+- Gateway WebSocket routing, agent assignment and the chat UI are not implemented.

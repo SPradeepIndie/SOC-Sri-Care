@@ -6,8 +6,9 @@
 Provides a minimal, functional thin-client Web Portal consuming the exact same headless REST API behind `api-gateway` (`:8080`) that native iOS and Android apps would consume.
 
 ## 2. Business & Functional Requirements
-- **Self-Service Onboarding & Auth:** Registration form, OTP verification, login, and password recovery views.
-- **Telco Services Dashboard:** Toggle switches to activate/deactivate International Roaming, Ring-in Tone, and Data Top-ups.
-- **Billing & Payment Screen:** View current/past bills and submit credit/debit card payments.
-- **Notifications Feed:** Live view of best-effort SMS/Email/Push alerts processed via RabbitMQ.
-- **Functional Focus:** Per the assignment rubric, prioritizes clean end-to-end API integration over heavy UX/UI polish.
+- **Account screens:** Registration, OTP verification, login, forgot/reset password and authenticated password changes.
+- **Dashboard:** Activate/deactivate services, view invoices, submit a simulated approval/decline, inspect payment settlement and read notifications.
+- **Refresh:** Payment completion is asynchronous; use Refresh status after a few seconds. The UI displays failures instead of assuming success.
+- **Demo:** A clearly labelled simulated handset exposes OTPs for the synthetic subscriber selected on the registration screen. No real card information is requested.
+- **Client boundary:** Store the access token in sessionStorage for this local prototype; authoritative validation, permissions, amounts and business decisions remain on the server. Native mobile clients are not included.
+- **Scope:** Functional responsive UI, with no claim of production session hardening or a completed live-chat client.
