@@ -12,3 +12,4 @@ Manages subscriber onboarding, authentication, OTP verification, and self-servic
 - **Recovery/change:** Forgot-password issues a separate-purpose code; reset-password consumes it. Change-password requires the current password and a valid token. Both increment the Redis session version to invalidate previous tokens.
 - **Delivery:** An outbox publisher forwards OTP events to the dedicated `sricare.otp` queue. The local demo simulates a handset inbox; real SMS transport is not implemented. Codes are excluded from the customer's normal notification feed.
 - **Data:** PostgreSQL user `identity-service` accesses only `identity`. Redis holds temporary challenges and session versions. Demo subscribers are 0770000001–0770000003 with references STL-1001–STL-1003.
+- **Rate limiting:** Uses `express-rate-limit` (600 requests/minute) for defense-in-depth behind the gateway's 150 requests/minute limit, alongside per-number Redis login/OTP limits.

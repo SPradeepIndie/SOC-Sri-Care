@@ -17,3 +17,4 @@ Independent REST services simulate the vendor provisioning system and payment ga
 - demo-success produces CAPTURED; demo-decline produces FAILED. No actual card processing occurs.
 - Persist the decision, sign its callback with HMAC-SHA256 and retry until the Payment service acknowledges it.
 - JSON persistence is for a single mock instance and is not a production transaction store.
+- **Rate limiting:** Both mocks apply `express-rate-limit` (600 requests/minute) for defense-in-depth behind their calling services.

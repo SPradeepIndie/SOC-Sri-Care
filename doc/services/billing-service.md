@@ -12,3 +12,4 @@ Owns subscriber billing records, current and past monthly invoices, disconnectio
 - **Batch alerts:** `POST /api/v1/bills/generate-batch` requires both a valid JWT and internal API key and is intended for internal administration. It writes due/disconnection-warning events for unpaid invoices; the public gateway strips internal credentials.
 - **Scope:** Seeded invoices support the demonstration. There is no automated monthly rating engine or physical network disconnection scheduler.
 - **Data:** PostgreSQL user `billing-service` accesses only `billing`.
+- **Rate limiting:** Uses `express-rate-limit` (600 requests/minute) for defense-in-depth behind the gateway's 150 requests/minute limit.

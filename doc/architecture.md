@@ -48,7 +48,7 @@
 
 | Service | Port | Detailed Specification | Core Role |
 | :--- | :---: | :--- | :--- |
-| **API Gateway** | `8080` | [api-gateway.md](./services/api-gateway.md) | Single entry point, JWT verification, rate limiting, routing |
+| **API Gateway** | `8080` | [api-gateway.md](./services/api-gateway.md) | Single entry point, JWT verification, rate limiting (`150/min`), routing |
 | **Identity Service** | `3001` | [identity-service.md](./services/identity-service.md) | Self-service registration, 6-digit OTP, login, password reset |
 | **Provisioning Service** | `3002` | [provisioning-service.md](./services/provisioning-service.md) | VAS activation/deactivation (Roaming, Ring-in Tone, Data) |
 | **Billing Service** | `3003` | [billing-service.md](./services/billing-service.md) | Current/past invoices, payment status updates, batch alerts |
@@ -56,6 +56,8 @@
 | **Notification Service** | `3005` | [notification-service.md](./services/notification-service.md) | Async RabbitMQ consumer for best-effort SMS/Email/Push |
 | **Mock External Systems** | `4001`, `4002` | [mock-external-systems.md](./services/mock-external-systems.md) | Simulates Vendor HLR/HSS Provisioning & Commercial Bank Gateway |
 | **Web Portal** | `5173` | [web-portal.md](./services/web-portal.md) | Thin-client React SPA demonstrating omni-channel consumption |
+
+All five backend microservices and both mocks also apply `express-rate-limit` (`600 requests/minute`) internally for defense-in-depth behind the gateway's `150 requests/minute` perimeter limit.
 
 ---
 

@@ -1,4 +1,5 @@
 const express = require('express');
+const { rateLimit } = require('express-rate-limit');
 const { Pool } = require('pg');
 const { createClient } = require('redis');
 const amqp = require('amqplib');
@@ -14,6 +15,7 @@ function appBase(name) {
  const app=express();
  app.disable('x-powered-by');
  app.use(express.json({limit:'32kb',verify:(req,res,buf)=>{req.rawBody=buf;}}));
+ app.use(rateLimit({windowMs:60000,limit:600,standardHeaders:'draft-7',legacyHeaders:false}));
  app.get('/health', wrap(async(req,res)=>{await db.query('SELECT 1'); await redis.ping(); res.json({service:name,status:'UP'});}));
  return app;
 }

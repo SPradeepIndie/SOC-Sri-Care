@@ -13,3 +13,4 @@ Manages subscriber Value Added Services (VAS) and telco feature configurations b
 - **Failures:** Unknown services/actions are rejected; timeouts return an error. A repeated key with different input returns a conflict.
 - **Scope:** The data pack is represented as an activation state in this prototype; metered consumption, charging and expiry are not implemented. No real network switching occurs.
 - **Data:** PostgreSQL user `provisioning-service` accesses only `provisioning`.
+- **Rate limiting:** Uses `express-rate-limit` (600 requests/minute) for defense-in-depth behind the gateway's 150 requests/minute limit.

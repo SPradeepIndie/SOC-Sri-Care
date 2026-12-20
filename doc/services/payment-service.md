@@ -13,3 +13,4 @@ Implements simulated bill payment and retryable settlement through the existing 
 - **History:** `GET /api/v1/payments/history` returns customer-scoped status and a `settled` flag.
 - **Limits:** These are mock tokens, not real card tokenization. No PAN/CVV is collected, and no payment-compliance certification is claimed. Reconciliation retries do not provide a distributed ACID transaction.
 - **Data:** PostgreSQL user `payment-service` accesses only `payments`; Billing data is accessed through its internal API.
+- **Rate limiting:** Uses `express-rate-limit` (600 requests/minute) for defense-in-depth behind the gateway's 150 requests/minute limit.
