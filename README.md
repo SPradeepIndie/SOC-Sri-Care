@@ -2,23 +2,25 @@
 
 **CSC4222 Service Oriented Computing | Assignment 4 Prototype (`docker-nodejs-sol`)**
 
-Sri-Care is a containerized, event-driven microservices platform built for **Sri Tel Ltd (STL)** to modernize subscriber self-care across Web, iOS, and Android channels.
+Sri-Care is a local microservices prototype for **Sri Tel Ltd (STL)**. The implemented React portal uses shared REST APIs that future iOS and Android clients can reuse. Provisioning, payments and notification delivery use clearly labelled local simulations.
 
 ---
 
 ## 1. Business Value & Problem Solved
 
-| Customer Pain Point at STL | Sri-Care Architectural Solution | Business Value Delivered |
+| Customer Pain Point at STL | Sri-Care Architectural Solution | Intended Business Value |
 | :--- | :--- | :--- |
-| Manual, slow account onboarding requiring call-center staff | Zero-touch self-registration with automated 6-digit SMS OTP & password recovery | **Reduces support call volume** and enables 24/7 instant customer onboarding |
-| Frustrating delays activating Roaming, Ring-in Tones, or Data | Headless REST orchestration to Vendor HLR/HSS Provisioning with idempotency | **Drives higher VAS revenue** with instant, error-free self-service activation |
-| Uninformed service disconnections & difficult bill payments | Real-time bill history + tokenized card payment + signed async bank webhooks | **Accelerates cash collection** and prevents unexpected subscriber churn |
-| Monthly billing alert spikes slowing down core systems | Decoupled **RabbitMQ** pub-sub queues for best-effort SMS/Email/Push alerts | **Protects core uptime** during peak monthly billing bursts |
-| Duplicated business logic across Web, iOS, and Android | Single unified **API Gateway** + shared domain microservices | **Lowers maintenance cost** and guarantees consistent behavior across channels |
+| Manual, slow account onboarding requiring call-center staff | Zero-touch self-registration with automated 6-digit SMS OTP & password recovery | Supports automated onboarding without staff intervention |
+| Frustrating delays activating Roaming, Ring-in Tones, or Data | Headless REST orchestration to Vendor HLR/HSS Provisioning with idempotency | Enables self-service activation with duplicate-request handling |
+| Uninformed service disconnections & difficult bill payments | Stored invoice history + simulated payment tokens + signed callbacks | Makes bill and payment status visible to customers |
+| Monthly billing alert spikes slowing down core systems | Decoupled **RabbitMQ** pub-sub queues for best-effort SMS/Email/Push alerts | Separates alert delivery from customer requests |
+| Duplicated business logic across Web, iOS, and Android | Single unified **API Gateway** + shared domain microservices | Keeps business rules in reusable backend APIs |
 
 ---
 
 ## 2. Simple Entity-Relationship (ER) / Domain Model
+
+This diagram is the conceptual domain model. Relationships across services are logical references, not cross-schema foreign keys. The implementation uses subscriber mobile numbers as identifiers; account credentials are held separately in Identity. The SQL initializer is the authoritative physical schema.
 
 ```mermaid
 erDiagram
@@ -58,8 +60,8 @@ erDiagram
         uuid id PK
         string invoice_number FK
         string gateway_tx_id
-        string card_last4
-        string status "CAPTURED | FAILED"
+        string method "demo-success | demo-decline"
+        string status "PROCESSING | CAPTURED | FAILED"
     }
     NOTIFICATION_LOG {
         uuid id PK
@@ -73,6 +75,12 @@ erDiagram
 ---
 
 ## 3. Documentation Index
+
+Run `docker compose up --build -d`, then open `http://localhost:5173`. Register synthetic subscriber `0770000001` with reference `STL-1001` (or `0770000002` / `STL-1002`). Choose a password of at least ten characters and use the simulated SMS handset to verify it. No real money or messages are sent.
+
+One PostgreSQL database contains five schemas with separate, restricted service logins. `docker-compose.yml` documents all roles and permissions. Preserve named volumes; initialization SQL does not migrate an existing database.
+
+The acceptance test is `node --test tests/acceptance.test.js` after the stack is ready. It uses subscriber `0770000003` and records synthetic transactions. Native mobile apps, real notification providers, live chat, production TLS, and capacity validation remain outside the prototype.
 
 - **[System Architecture](./doc/architecture.md)** — Overall 4-layer architecture, service integration, and end-to-end business flows.
 - **[Platform & Docker Compose](./doc/platform.md)** — Container wiring, PostgreSQL schema isolation, and **why Docker Compose was chosen over Kubernetes**.
