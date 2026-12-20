@@ -114,12 +114,19 @@ CREATE TABLE notifications.deliveries (
 INSERT INTO identity.subscribers VALUES
  ('0770000001','STL-1001','Demo Customer One'),
  ('0770000002','STL-1002','Demo Customer Two'),
- ('0770000003','STL-1003','Acceptance Customer');
+ ('0770000003','STL-1003','Acceptance Customer'),
+ ('0770000004','STL-1004','Demo Customer Four'),
+ ('0770000005','STL-1005','Demo Customer Five'),
+ ('0770000006','STL-1006','Demo Customer Six'),
+ ('0770000007','STL-1007','Demo Customer Seven'),
+ ('0770000008','STL-1008','Demo Customer Eight'),
+ ('0770000009','STL-1009','Demo Customer Nine'),
+ ('0770000010','STL-1010','Demo Customer Ten');
 INSERT INTO provisioning.catalog VALUES
  ('SRV_ROAMING_GLOBAL','International roaming',1500),
  ('SRV_RING_IN_TONE','Ring-in tone',150),
  ('SRV_DATA_TOPUP_5GB','5GB data pack',650);
 INSERT INTO billing.invoices(number,msisdn,amount,status,due_date,risk)
-SELECT 'INV-'||n||'-CURRENT', '077000000'||n, 2850, 'UNPAID', current_date+7,false FROM generate_series(1,3) n;
+SELECT 'INV-'||n||'-CURRENT', '07700000'||lpad(n::text,2,'0'), 2850, 'UNPAID', current_date+7,false FROM generate_series(1,10) n;
 INSERT INTO billing.invoices(number,msisdn,amount,status,due_date,risk)
-SELECT 'INV-'||n||'-PAST', '077000000'||n,2400,'PAID',current_date-30,false FROM generate_series(1,3) n;
+SELECT 'INV-'||n||'-PAST', '07700000'||lpad(n::text,2,'0'),2400,'PAID',current_date-30,false FROM generate_series(1,10) n;

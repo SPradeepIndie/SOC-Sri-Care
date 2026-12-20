@@ -76,9 +76,9 @@ erDiagram
 
 ## 3. Documentation Index
 
-Run `docker compose up --build -d`, then open `http://localhost:5173`. Register synthetic subscriber `0770000001` with reference `STL-1001` (or `0770000002` / `STL-1002`). Choose a password of at least ten characters and use the simulated SMS handset to verify it. No real money or messages are sent.
+Run `docker compose up --build -d`, then open `http://localhost:5173`. **10 demo subscribers** are seeded (`0770000001`–`0770000010` / `STL-1001`–`STL-1010`, with `0770000003` / `STL-1003` reserved for automated acceptance tests). Register `0770000001` / `STL-1001` (or any other demo subscriber except `0770000003`), choose a password of at least ten characters, and use the simulated SMS handset to verify it. To test additional payments after paying the seeded bill, open the **Generate test bill** tab (`DEMO_MODE=true`). No real money or messages are sent.
 
-One PostgreSQL database contains five schemas with separate, restricted service logins. `docker-compose.yml` documents all roles and permissions. Preserve named volumes; initialization SQL does not migrate an existing database.
+One PostgreSQL database contains five schemas with separate, restricted service logins. `docker-compose.yml` documents all roles and permissions. Preserve named volumes; initialization SQL does not migrate an existing database. On a first run, all **10 demo subscribers** are added automatically; if you have already deployed the stack and need to add more users, see [Seeding Demo Subscribers in `identity-service.md`](./doc/services/identity-service.md#3-seeding-demo-subscribers).
 
 The acceptance test is `node --test tests/acceptance.test.js` after the stack is ready. It uses subscriber `0770000003` and records synthetic transactions. Native mobile apps, real notification providers, live chat, production TLS, and capacity validation remain outside the prototype.
 

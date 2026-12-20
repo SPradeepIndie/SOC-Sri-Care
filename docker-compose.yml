@@ -139,6 +139,7 @@ services:
     container_name: sricare-billing
     environment:
       <<: *service-environment
+      DEMO_MODE: ${DEMO_MODE:-true}
       PORT: 3003
       PGUSER: billing-service
       PGPASSWORD: ${BILLING_DB_PASSWORD:-local_billing_pass}
