@@ -67,9 +67,9 @@ Once started, verify the system using these endpoints:
 1. Register `0770000001` with account reference `STL-1001` and your chosen password (minimum ten characters).
 2. Check the simulated SMS handset, enter its six-digit code, then log in. A second demo customer is `0770000002` / `STL-1002`.
 3. Activate/deactivate roaming and refresh to inspect persisted state.
-4. View the current invoice. Select a simulated decline first; refresh until FAILED appears. Then select approval and refresh until the bill is PAID.
+4. View the current invoice. Select a simulated decline first; refresh until FAILED appears. Then select approval and refresh until the bill is PAID. To repeat payment tests without resetting the database, use the **Generate test bill** tab (enabled in `DEMO_MODE=true`).
 5. Inspect receipt and service-change notifications. Test password recovery/change; old access tokens become invalid.
-6. Run `node --test tests/acceptance.test.js` from the project root. It uses only the dedicated `0770000003` acceptance customer. On later runs the already-paid invoice is checked rather than charged again.
+6. **10 demo subscribers** are seeded (`0770000001`–`0770000010` / `STL-1001`–`STL-1010`, with `0770000003` / `STL-1003` reserved for automated tests). Run `node --test tests/acceptance.test.js` from the project root. On later runs the already-paid invoice is checked rather than charged again.
 
 `DEMO_MODE=true` exposes an unauthenticated synthetic handset inbox. It is for this local demonstration only. Disabling it removes the inbox; real OTP delivery requires a provider adapter.
 
